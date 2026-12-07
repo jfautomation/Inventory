@@ -19,7 +19,10 @@ export const TaxonomyService = {
   // CREATE PART
   //////////////////////////////////////////////////
 
-  createPart: async (data: {
+  
+
+   
+createPart: async (data: {
     name: string;
     part_number: string;
     brand_id: number;
@@ -30,14 +33,21 @@ export const TaxonomyService = {
     long_description: string;
     image_id?: number | null;
     additional_image_ids?: number[];
-  }) => {
+    seo_title?: string;
+    meta_description?: string;
+    search_terms?: string;
+    gtin?: string;
+    google_product_category?: string;
+}) => {
     const res = await api.post(
-      "/inventory/v1/parts",
-      data
+        "/inventory/v1/parts",
+        data
     );
 
     return res.data;
-  },
+},
+
+  
 
 
   //////////////////////////////////////////////////
@@ -60,6 +70,8 @@ export const TaxonomyService = {
     search_terms: string;
     image_id: number | null;
     additional_image_ids: number[];
+    gtin: string;
+google_product_category: string;
   }>
 ) => {
   const res = await api.put(

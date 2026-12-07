@@ -723,6 +723,7 @@ function inventory_update_part($request)
 // DELETE PART
 //////////////////////////////////////////////////////////
 
+
 function inventory_delete_part($request)
 {
     $term_id = absint($request->get_param('id'));
@@ -730,12 +731,11 @@ function inventory_delete_part($request)
     if (!$term_id) {
         return new WP_Error(
             'invalid_part_id',
-            'Invalid part ID.',
+            'Invalid Part ID.',
             ['status' => 400]
         );
     }
 
-    // VERIFY PART EXISTS
     $term = get_term($term_id, 'part');
 
     if (!$term || is_wp_error($term)) {
@@ -746,20 +746,16 @@ function inventory_delete_part($request)
         );
     }
 
-    // INCLUDE ALL REGISTERED POST STATUSES, INCLUDING TRASH
-    $query_post_statuses = array_values(
-        array_unique(
-            array_merge(
-                get_post_stati([], 'names'),
-                ['trash']
-            )
-        )
-    );
+    // Include every registered status, including Trash.
+    $post_statuses = array_values(array_unique(array_merge(
+        get_post_stati([], 'names'),
+        ['trash']
+    )));
 
-    // FIND ALL PRODUCT VARIATIONS LINKED TO THIS PART
+    // Find every Product Listing belonging to this Part.
     $variant_query = new WP_Query([
         'post_type'      => 'product_variant',
-        'post_status'    => $query_post_statuses,
+        'post_status'    => $post_statuses,
         'posts_per_page' => -1,
         'fields'         => 'ids',
         'no_found_rows'  => true,
@@ -774,16 +770,30 @@ function inventory_delete_part($request)
 
     $variant_ids = array_map('absint', $variant_query->posts);
 
-    $active_products = [];
-    $sold_products = [];
-    $protected_products = [];
+    // Find Serialized Products assigned directly to this Part.
+    $part_products = new WP_Query([
+        'post_type'      => 'product',
+        'post_status'    => $post_statuses,
+        'posts_per_page' => -1,
+        'fields'         => 'ids',
+        'no_found_rows'  => true,
+        'tax_query'      => [
+            [
+                'taxonomy'         => 'part',
+                'field'            => 'term_id',
+                'terms'            => [$term_id],
+                'include_children' => false,
+            ],
+        ],
+    ]);
 
-    // FIND AND CLASSIFY ALL SERIALIZED PRODUCTS
+    $product_ids = array_map('absint', $part_products->posts);
+
+    // Also find Products linked through each Listing.
     foreach ($variant_ids as $variant_id) {
-
-        $product_query = new WP_Query([
+        $linked_products = new WP_Query([
             'post_type'      => 'product',
-            'post_status'    => $query_post_statuses,
+            'post_status'    => $post_statuses,
             'posts_per_page' => -1,
             'fields'         => 'ids',
             'no_found_rows'  => true,
@@ -796,74 +806,262 @@ function inventory_delete_part($request)
             ],
         ]);
 
-        foreach ($product_query->posts as $product_id) {
+        $product_ids = array_merge(
+            $product_ids,
+            array_map('absint', $linked_products->posts)
+        );
+    }
 
-            $product_id = absint($product_id);
+    $product_ids = array_values(array_unique($product_ids));
 
-            $raw_status = get_post_meta(
-                $product_id,
-                'inventory_status',
-                true
-            );
+    $active_products = [];
+    $sold_products = [];
+    $protected_products = [];
+    $relationship_errors = [];
 
-            // MATCH THE DEFAULT USED BY THE SERIALIZED PRODUCT API
-            $status = inventory_normalize_status(
-                $raw_status ?: 'active'
-            );
+    // Validate relationships and classify every Product.
+    foreach ($product_ids as $product_id) {
 
-            if ($status === 'active') {
+        $linked_variant_id = absint(
+            get_post_meta($product_id, '_inventory_variant_id', true)
+        );
 
-                $active_products[] = $product_id;
+        if (
+            !$linked_variant_id ||
+            !in_array($linked_variant_id, $variant_ids, true)
+        ) {
+            $relationship_errors[] = [
+                'product_id' => $product_id,
+                'listing_id' => $linked_variant_id ?: null,
+                'reason'     => 'Missing or incorrect Product Listing relationship.',
+            ];
 
-            } elseif ($status === 'sold') {
+            continue;
+        }
 
-                $sold_products[] = $product_id;
+        $raw_status = get_post_meta(
+            $product_id,
+            'inventory_status',
+            true
+        );
 
-            } else {
+        $status = inventory_normalize_status(
+            $raw_status ?: 'active'
+        );
 
-                $protected_products[] = [
-                    'product_id' => $product_id,
-                    'status'     => $status,
-                ];
-            }
+        if ($status === 'active') {
+            $active_products[] = $product_id;
+        } elseif ($status === 'sold') {
+            $sold_products[] = $product_id;
+        } else {
+            $protected_products[] = [
+                'product_id' => $product_id,
+                'status'     => $status,
+            ];
         }
     }
 
-    $active_products = array_values(
-        array_unique($active_products)
-    );
-
-    $sold_products = array_values(
-        array_unique($sold_products)
-    );
-
-    // BLOCK DELETION IF SOLD PRODUCTS EXIST
-    if (!empty($sold_products)) {
+    // Stop if any Product relationships are inconsistent.
+    if (!empty($relationship_errors)) {
         return new WP_Error(
-            'part_has_sold_products',
-            'This Part cannot be deleted because it has sold Serialized Products associated with it. Deletion is blocked to preserve sales history.',
+            'part_has_invalid_product_relationships',
+            'This Part cannot be deleted because some Serialized Products have missing or incorrect Product Listing relationships. Review these records first.',
             [
                 'status' => 409,
-                'sold_product_ids' => $sold_products,
+                'relationship_errors' => $relationship_errors,
                 'product_variation_ids' => $variant_ids,
             ]
         );
     }
 
-    // BLOCK DELETION IF OTHER PROTECTED STATUSES EXIST
+    // Do not delete Products with protected statuses.
     if (!empty($protected_products)) {
         return new WP_Error(
             'part_has_protected_products',
-            'This Part cannot be deleted because some associated Serialized Products have statuses that are not eligible for automatic deletion.',
+            'This Part cannot be deleted because some associated Serialized Products have protected inventory statuses.',
             [
                 'status' => 409,
                 'protected_products' => $protected_products,
-                'product_variation_ids' => $variant_ids,
             ]
         );
     }
 
-    // DELETE ACTIVE SERIALIZED PRODUCTS FIRST
+    /*
+    |--------------------------------------------------------------------------
+    | BUILD SOLD PRODUCT HISTORICAL SNAPSHOTS
+    |--------------------------------------------------------------------------
+    |
+    | Build every snapshot in memory first.
+    | No inventory records are deleted during this stage.
+    |
+    */
+
+    $historical_snapshots = [];
+
+    foreach ($sold_products as $product_id) {
+
+        $listing_id = absint(
+            get_post_meta($product_id, '_inventory_variant_id', true)
+        );
+
+        $listing = get_post($listing_id);
+
+        if (
+            !$listing ||
+            $listing->post_type !== 'product_variant'
+        ) {
+            return new WP_Error(
+                'historical_listing_missing',
+                'A Sold Product has a missing Product Listing. No records were deleted.',
+                [
+                    'status' => 409,
+                    'product_id' => $product_id,
+                    'listing_id' => $listing_id,
+                ]
+            );
+        }
+
+        $part_id = absint(
+            get_post_meta($listing_id, '_inventory_variant_part_id', true)
+        );
+
+        $condition_id = absint(
+            get_post_meta($listing_id, '_inventory_variant_condition_id', true)
+        );
+
+        $part = $part_id
+            ? get_term($part_id, 'part')
+            : null;
+
+        if (!$part || is_wp_error($part)) {
+            return new WP_Error(
+                'historical_part_missing',
+                'A Sold Product has a Listing with a missing Part. No records were deleted.',
+                [
+                    'status' => 409,
+                    'product_id' => $product_id,
+                    'listing_id' => $listing_id,
+                    'part_id' => $part_id,
+                ]
+            );
+        }
+
+        $brand_id = (int) get_term_meta(
+            $part_id,
+            'brand_id',
+            true
+        );
+
+        $brand = $brand_id
+            ? get_term($brand_id, 'brand')
+            : null;
+
+        $condition = $condition_id
+            ? get_term($condition_id, 'condition')
+            : null;
+
+        // Preserve the complete Listing metadata so its original
+        // SKU, pricing, condition references, and other fields survive.
+        $listing_meta = get_post_meta($listing_id);
+
+        // Preserve the Part metadata as well.
+        $part_meta = get_term_meta($part_id);
+
+        $historical_snapshots[$product_id] = [
+            'listing_id' => $listing_id,
+            'listing_title' => $listing->post_title,
+            'listing_status' => $listing->post_status,
+            'listing_meta' => $listing_meta,
+
+            'part_id' => $part_id,
+            'part_name' => $part->name,
+            'part_number' => get_term_meta(
+                $part_id,
+                'part_number',
+                true
+            ),
+            'part_meta' => $part_meta,
+
+            'brand_id' => $brand_id ?: null,
+            'brand_name' => (
+                $brand && !is_wp_error($brand)
+            ) ? $brand->name : '',
+
+            'condition_id' => $condition_id ?: null,
+            'condition_name' => (
+                $condition && !is_wp_error($condition)
+            ) ? $condition->name : '',
+
+            'snapshot_date' => current_time('mysql'),
+        ];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SAVE AND VERIFY ALL SOLD PRODUCT SNAPSHOTS
+    |--------------------------------------------------------------------------
+    |
+    | Every snapshot must be successfully saved and verified before
+    | any Active Product, Listing, or Part is deleted.
+    |
+    */
+
+    foreach ($historical_snapshots as $product_id => $snapshot) {
+
+        update_post_meta(
+    $product_id,
+    '_inventory_historical_listing_details',
+    wp_slash($snapshot)
+);
+
+        $saved_snapshot = get_post_meta(
+            $product_id,
+            '_inventory_historical_listing_details',
+            true
+        );
+
+        if ($saved_snapshot !== $snapshot) {
+            return new WP_Error(
+                'historical_snapshot_failed',
+                'Could not verify the historical snapshot for a Sold Product. No inventory records were deleted.',
+                [
+                    'status' => 500,
+                    'product_id' => $product_id,
+                    'listing_id' => $snapshot['listing_id'],
+                ]
+            );
+        }
+
+        // Preserve the original Listing title on the Sold Product itself.
+        wp_update_post([
+            'ID' => $product_id,
+            'post_title' => $snapshot['listing_title'],
+        ]);
+
+        $updated_product = get_post($product_id);
+
+        if (
+            !$updated_product ||
+            $updated_product->post_title !== $snapshot['listing_title']
+        ) {
+            return new WP_Error(
+                'historical_product_title_failed',
+                'Could not preserve the historical Listing title on a Sold Product. No inventory records were deleted.',
+                [
+                    'status' => 500,
+                    'product_id' => $product_id,
+                    'listing_id' => $snapshot['listing_id'],
+                ]
+            );
+        }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | DELETE ACTIVE SERIALIZED PRODUCTS
+    |--------------------------------------------------------------------------
+    */
+
     $deleted_product_ids = [];
 
     foreach ($active_products as $product_id) {
@@ -873,7 +1071,7 @@ function inventory_delete_part($request)
         if (!$deleted) {
             return new WP_Error(
                 'serialized_product_delete_failed',
-                'Failed to delete a Serialized Product. The Part and remaining Product Variations have been left in place.',
+                'Failed to delete a Serialized Product. The Part and remaining Listings have not been deleted.',
                 [
                     'status' => 500,
                     'failed_product_id' => $product_id,
@@ -885,7 +1083,12 @@ function inventory_delete_part($request)
         $deleted_product_ids[] = $product_id;
     }
 
-    // DELETE PRODUCT VARIATIONS
+    /*
+    |--------------------------------------------------------------------------
+    | DELETE PRODUCT LISTINGS
+    |--------------------------------------------------------------------------
+    */
+
     $deleted_variant_ids = [];
 
     foreach ($variant_ids as $variant_id) {
@@ -894,13 +1097,14 @@ function inventory_delete_part($request)
 
         if (!$deleted) {
             return new WP_Error(
-                'product_variation_delete_failed',
-                'Failed to delete a Product Variation. The Part has been left in place.',
+                'product_listing_delete_failed',
+                'Failed to delete a Product Listing. The Part has not been deleted.',
                 [
                     'status' => 500,
-                    'failed_variant_id' => $variant_id,
+                    'failed_listing_id' => $variant_id,
                     'deleted_product_ids' => $deleted_product_ids,
-                    'deleted_product_variation_ids' => $deleted_variant_ids,
+                    'deleted_listing_ids' => $deleted_variant_ids,
+                    'preserved_sold_product_ids' => $sold_products,
                 ]
             );
         }
@@ -908,30 +1112,47 @@ function inventory_delete_part($request)
         $deleted_variant_ids[] = $variant_id;
     }
 
-    // DELETE THE PART LAST
+    /*
+    |--------------------------------------------------------------------------
+    | DELETE PART LAST
+    |--------------------------------------------------------------------------
+    */
+
     $deleted = wp_delete_term($term_id, 'part');
 
     if (is_wp_error($deleted) || !$deleted) {
         return new WP_Error(
             'part_delete_failed',
-            'The associated Serialized Products and Product Variations were deleted, but the Part itself could not be deleted.',
+            'The associated inventory records were deleted, but the Part itself could not be deleted.',
             [
                 'status' => 500,
                 'deleted_product_ids' => $deleted_product_ids,
-                'deleted_product_variation_ids' => $deleted_variant_ids,
+                'deleted_listing_ids' => $deleted_variant_ids,
+                'preserved_sold_product_ids' => $sold_products,
             ]
         );
     }
 
-    // SUCCESS
+    /*
+    |--------------------------------------------------------------------------
+    | SUCCESS RESPONSE
+    |--------------------------------------------------------------------------
+    */
+
     return rest_ensure_response([
         'success' => true,
         'id' => $term_id,
+
         'deleted_product_ids' => $deleted_product_ids,
-        'deleted_product_variation_ids' => $deleted_variant_ids,
-        'message' => 'Part and all eligible associated inventory records deleted successfully.',
+
+        'preserved_sold_product_ids' => $sold_products,
+
+        'deleted_listing_ids' => $deleted_variant_ids,
+
+        'message' => 'Part and associated Listings were deleted. Active Serialized Products were removed, and Sold Serialized Products were preserved with historical Listing details.',
     ]);
 }
+
 
 
 //////////////////////////////////////////////////////////

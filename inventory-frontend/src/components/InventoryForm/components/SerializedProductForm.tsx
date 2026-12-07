@@ -1,3 +1,4 @@
+
 import React from "react";
 import type { Product, Part, ProductListing, Term } from "../../../types";
 
@@ -21,24 +22,25 @@ type SerializedProductFormProps = {
     setSerialNumber: React.Dispatch<React.SetStateAction<string>>;
     workOrder: string;
     setWorkOrder: React.Dispatch<React.SetStateAction<string>>;
+
     inventoryStatus: "active" | "sold" | "archived";
-    setInventoryStatus: React.Dispatch<
-        React.SetStateAction<"active" | "sold" | "archived">
-    >;
+    setInventoryStatus: (
+        value: "active" | "sold" | "archived"
+    ) => void;
+
+    soldDate: string;
+    setSoldDate: React.Dispatch<React.SetStateAction<string>>;
 
     selectedShelf: Term | null;
     setSelectedShelf: React.Dispatch<React.SetStateAction<Term | null>>;
+
     testStatus: boolean | null;
     setTestStatus: React.Dispatch<React.SetStateAction<boolean | null>>;
     testDate: string;
     setTestDate: React.Dispatch<React.SetStateAction<string>>;
+
     notes: string;
     setNotes: React.Dispatch<React.SetStateAction<string>>;
-
-    productImageFile: File | null;
-    productImageRemoved: boolean;
-    setProductImageFile: React.Dispatch<React.SetStateAction<File | null>>;
-    setProductImageRemoved: React.Dispatch<React.SetStateAction<boolean>>;
 
     showCreatePart: boolean;
     setShowCreatePart: React.Dispatch<React.SetStateAction<boolean>>;
@@ -86,28 +88,22 @@ type SerializedProductFormProps = {
         price: string,
         setPrice: (value: string) => void
     ) => React.ReactNode;
-    handleProductImageChange: (
-        event: React.ChangeEvent<HTMLInputElement>
-    ) => void;
 };
 
 const inputClass =
     "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm outline-none focus:border-gray-400 focus:ring-2 focus:ring-gray-200";
 
 const labelClass = "mb-1.5 block text-sm font-medium text-gray-700";
+
 const sectionClass = "mt-7 border-t border-gray-200 pt-6";
 
 const buttonClass =
     "rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60";
 
-const fileInputClass =
-    "block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-gray-700";
-
 const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
     const {
         isProduct,
         isProductEditing,
-        editingProduct,
         brands,
         categories,
         conditions,
@@ -123,6 +119,8 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
         setWorkOrder,
         inventoryStatus,
         setInventoryStatus,
+        soldDate,
+        setSoldDate,
         selectedShelf,
         setSelectedShelf,
         testStatus,
@@ -131,10 +129,6 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
         setTestDate,
         notes,
         setNotes,
-        productImageFile,
-        productImageRemoved,
-        setProductImageFile,
-        setProductImageRemoved,
         showCreatePart,
         setShowCreatePart,
         creatingPart,
@@ -169,7 +163,6 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
         renderPartSelector,
         renderConditionSelector,
         renderListingPricing,
-        handleProductImageChange,
     } = props;
 
     return (
@@ -207,9 +200,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
 
                                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                     <div>
-                                        <label className={labelClass}>
-                                            Part Name *
-                                        </label>
+                                        <label className={labelClass}>Part Name *</label>
                                         <input
                                             value={newPartName}
                                             onChange={(event) =>
@@ -220,9 +211,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                     </div>
 
                                     <div>
-                                        <label className={labelClass}>
-                                            Part Number *
-                                        </label>
+                                        <label className={labelClass}>Part Number *</label>
                                         <input
                                             value={newPartNumber}
                                             onChange={(event) =>
@@ -256,9 +245,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                     </div>
 
                                     <div>
-                                        <label className={labelClass}>
-                                            Category *
-                                        </label>
+                                        <label className={labelClass}>Category *</label>
                                         <select
                                             value={newPartCategoryId}
                                             onChange={(event) =>
@@ -306,9 +293,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                     </div>
 
                                     <div>
-                                        <label className={labelClass}>
-                                            Base Price
-                                        </label>
+                                        <label className={labelClass}>Base Price</label>
                                         <input
                                             type="number"
                                             min="0"
@@ -329,9 +314,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                             rows={2}
                                             value={newPartShortDescription}
                                             onChange={(event) =>
-                                                setNewPartShortDescription(
-                                                    event.target.value
-                                                )
+                                                setNewPartShortDescription(event.target.value)
                                             }
                                             className={inputClass}
                                         />
@@ -345,9 +328,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                             rows={4}
                                             value={newPartLongDescription}
                                             onChange={(event) =>
-                                                setNewPartLongDescription(
-                                                    event.target.value
-                                                )
+                                                setNewPartLongDescription(event.target.value)
                                             }
                                             className={inputClass}
                                         />
@@ -392,8 +373,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
 
                         <div>
                             <label className={labelClass}>
-                                Product Listing{" "}
-                                <span className="text-red-500">*</span>
+                                Product Listing <span className="text-red-500">*</span>
                             </label>
 
                             <select
@@ -424,13 +404,8 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                     );
 
                                     return (
-                                        <option
-                                            key={listing.id}
-                                            value={listing.id}
-                                        >
-                                            {listing.title} —{" "}
-                                            {condition?.name || "Condition"} — SKU:{" "}
-                                            {listing.sku}
+                                        <option key={listing.id} value={listing.id}>
+                                            {listing.title} — {condition?.name || "Condition"} — SKU: {listing.sku}
                                         </option>
                                     );
                                 })}
@@ -456,9 +431,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                     </div>
 
                                     <div>
-                                        <span className="text-gray-500">
-                                            Condition
-                                        </span>
+                                        <span className="text-gray-500">Condition</span>
                                         <p className="font-medium text-gray-900">
                                             {conditions.find(
                                                 (item) =>
@@ -469,22 +442,16 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                     </div>
 
                                     <div>
-                                        <span className="text-gray-500">
-                                            Listing Price
-                                        </span>
+                                        <span className="text-gray-500">Listing Price</span>
                                         <p className="font-medium text-gray-900">
                                             {selectedListing.list_price != null
-                                                ? `$${Number(
-                                                      selectedListing.list_price
-                                                  ).toFixed(2)}`
+                                                ? `$${Number(selectedListing.list_price).toFixed(2)}`
                                                 : "—"}
                                         </p>
                                     </div>
 
                                     <div>
-                                        <span className="text-gray-500">
-                                            Available Quantity
-                                        </span>
+                                        <span className="text-gray-500">Available Quantity</span>
                                         <p className="font-medium text-gray-900">
                                             {selectedListing.quantity ?? 0}
                                         </p>
@@ -553,8 +520,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                             <div>
                                 <label className={labelClass}>
-                                    Serial Number{" "}
-                                    <span className="text-red-500">*</span>
+                                    Serial Number <span className="text-red-500">*</span>
                                 </label>
                                 <input
                                     value={serialNumber}
@@ -579,9 +545,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                             </div>
 
                             <div>
-                                <label className={labelClass}>
-                                    Inventory Status
-                                </label>
+                                <label className={labelClass}>Inventory Status</label>
                                 <select
                                     value={inventoryStatus}
                                     onChange={(event) =>
@@ -600,6 +564,26 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                 </select>
                             </div>
 
+                            {inventoryStatus === "sold" && (
+                                <div>
+                                    <label className={labelClass}>
+                                        Sold Date <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={soldDate}
+                                        onChange={(event) =>
+                                            setSoldDate(event.target.value)
+                                        }
+                                        className={inputClass}
+                                    />
+                                    <p className="mt-1 text-xs text-gray-500">
+                                        Select the date this product was sold.
+                                        Leave blank to use today's date.
+                                    </p>
+                                </div>
+                            )}
+
                             <div>
                                 <label className={labelClass}>Shelf</label>
                                 <select
@@ -608,8 +592,7 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                                         setSelectedShelf(
                                             shelves.find(
                                                 (item) =>
-                                                    item.id ===
-                                                    Number(event.target.value)
+                                                    item.id === Number(event.target.value)
                                             ) || null
                                         )
                                     }
@@ -680,73 +663,17 @@ const SerializedProductForm: React.FC<SerializedProductFormProps> = (props) => {
                             Additional Information
                         </h3>
 
-                        <div className="space-y-5">
-                            <div>
-                                <label className={labelClass}>Unit Notes</label>
-                                <textarea
-                                    rows={4}
-                                    value={notes}
-                                    onChange={(event) =>
-                                        setNotes(event.target.value)
-                                    }
-                                    className={inputClass}
-                                    placeholder="Enter notes about this individual unit..."
-                                />
-                            </div>
-
-                            <div>
-                                <label className={labelClass}>
-                                    Serialized Product Image
-                                </label>
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={handleProductImageChange}
-                                    className={fileInputClass}
-                                />
-
-                                {isProductEditing &&
-                                    !productImageRemoved &&
-                                    !productImageFile &&
-                                    editingProduct?.image && (
-                                        <div className="mt-4">
-                                            <p className="mb-2 text-sm font-medium text-gray-700">
-                                                Current Image
-                                            </p>
-
-                                            <div className="h-32 w-32 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
-                                                <img
-                                                    src={editingProduct.image}
-                                                    alt={editingProduct.title}
-                                                    className="h-full w-full object-contain"
-                                                />
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setProductImageRemoved(true);
-                                                    setProductImageFile(null);
-                                                }}
-                                                className="mt-2 text-sm font-medium text-red-600"
-                                            >
-                                                Remove Image
-                                            </button>
-                                        </div>
-                                    )}
-
-                                {productImageFile && (
-                                    <p className="mt-2 text-sm text-gray-500">
-                                        New image: {productImageFile.name}
-                                    </p>
-                                )}
-
-                                {productImageRemoved && (
-                                    <p className="mt-2 text-sm text-gray-500">
-                                        Existing image will be removed.
-                                    </p>
-                                )}
-                            </div>
+                        <div>
+                            <label className={labelClass}>Unit Notes</label>
+                            <textarea
+                                rows={4}
+                                value={notes}
+                                onChange={(event) =>
+                                    setNotes(event.target.value)
+                                }
+                                className={inputClass}
+                                placeholder="Enter notes about this individual unit..."
+                            />
                         </div>
                     </section>
                 </>

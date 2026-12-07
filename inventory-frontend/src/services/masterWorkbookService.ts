@@ -1,4 +1,3 @@
-
 import ExcelJS from "exceljs";
 
 import type {
@@ -38,6 +37,44 @@ const getAdditionalImageIds = (value: any): string => {
 };
 
 
+// Resolve historical listing title when the original
+// Product Listing has been deleted.
+const getHistoricalListingTitle = (product: Product): string => {
+    const historical = (product as any).historical_listing_details;
+
+    if (!historical) return "";
+
+    return (
+        historical.listing?.title ??
+        historical.listing?.name ??
+        historical.listing_title ??
+        historical.title ??
+        ""
+    );
+};
+
+
+// Resolve the best available Product Listing title.
+const getProductListingTitle = (
+    product: Product,
+    listings: ProductListing[]
+): string => {
+
+    const relatedListing = listings.find(
+        (listing) =>
+            Number(listing.id) ===
+            Number(product.product_listing_id)
+    );
+
+    return (
+        product.product_listing_title ||
+        relatedListing?.title ||
+        getHistoricalListingTitle(product) ||
+        ""
+    );
+};
+
+
 // ============================================================
 // WORKSHEET FORMATTING
 // ============================================================
@@ -45,6 +82,7 @@ const getAdditionalImageIds = (value: any): string => {
 const formatWorksheet = (
     worksheet: ExcelJS.Worksheet
 ) => {
+
     worksheet.views = [
         {
             state: "frozen",
@@ -141,6 +179,7 @@ export const exportMasterWorkbook = async (
     ];
 
     parts.forEach((part) => {
+
         partsSheet.addRow({
             id: part.id,
             name: part.name ?? "",
@@ -169,11 +208,11 @@ export const exportMasterWorkbook = async (
 
 
     // ========================================================
-    // WORKSHEET 2: PRODUCT VARIATIONS
+    // WORKSHEET 2: PRODUCT LISTINGS
     // ========================================================
 
     const listingsSheet = workbook.addWorksheet(
-        "Product Variations"
+        "Product Listings"
     );
 
     listingsSheet.columns = [
@@ -187,6 +226,7 @@ export const exportMasterWorkbook = async (
     ];
 
     listings.forEach((listing) => {
+
         listingsSheet.addRow({
             id: listing.id,
             part_id: listing.part_id,
@@ -216,13 +256,13 @@ export const exportMasterWorkbook = async (
             key: "product_listing_id",
             width: 20,
         },
-        { header: "Product Title", key: "title", width: 35 },
+        {
+            header: "Product Listing Title",
+            key: "product_listing_title",
+            width: 40,
+        },
         { header: "Serial Number", key: "serial_number", width: 22 },
         { header: "Work Order", key: "work_order", width: 20 },
-        { header: "Part", key: "part", width: 25 },
-        { header: "Brand", key: "brand", width: 22 },
-        { header: "Category", key: "category", width: 22 },
-        { header: "Condition", key: "condition", width: 18 },
         { header: "Shelf", key: "shelf", width: 18 },
         {
             header: "Inventory Status",
@@ -231,25 +271,49 @@ export const exportMasterWorkbook = async (
         },
         { header: "Test Status", key: "test_status", width: 15 },
         { header: "Test Date", key: "test_date", width: 18 },
+        { header: "Sold Date", key: "sold_date", width: 18 },
         { header: "Notes", key: "notes", width: 45 },
     ];
 
     products.forEach((product) => {
+
         productsSheet.addRow({
+
             id: product.id,
-            product_listing_id: product.product_listing_id,
-            title: product.title ?? "",
-            serial_number: product.serial_number ?? "",
-            work_order: product.work_order ?? "",
-            part: getTermNames(product.part),
-            brand: getTermNames(product.brand),
-            category: getTermNames(product.inventory_category),
-            condition: getTermNames(product.condition),
-            shelf: getTermNames(product.shelf),
-            inventory_status: product.inventory_status ?? "",
-            test_status: product.test_status ? "Yes" : "No",
-            test_date: product.test_date ?? "",
-            notes: product.notes ?? "",
+
+            product_listing_id:
+                product.product_listing_id ?? "",
+
+            product_listing_title:
+                getProductListingTitle(product, listings),
+
+            serial_number:
+                product.serial_number ?? "",
+
+            work_order:
+                product.work_order ?? "",
+
+            shelf:
+                getTermNames(product.shelf),
+
+            inventory_status:
+                product.inventory_status ?? "",
+
+            test_status:
+                product.test_status == null
+                    ? ""
+                    : product.test_status
+                        ? "Yes"
+                        : "No",
+
+            test_date:
+                product.test_date ?? "",
+
+            sold_date:
+                product.sold_date ?? "",
+
+            notes:
+                product.notes ?? "",
         });
     });
 
@@ -257,7 +321,7 @@ export const exportMasterWorkbook = async (
 
 
     // ========================================================
-    // DOWNLOAD WORKBOOK
+    // DOWNLOAD MASTER WORKBOOK
     // ========================================================
 
     const buffer = await workbook.xlsx.writeBuffer();
@@ -280,8 +344,7 @@ export const exportMasterWorkbook = async (
     link.click();
     document.body.removeChild(link);
 
-    setTimeout(() => {
+    window.setTimeout(() => {
         URL.revokeObjectURL(url);
     }, 100);
-
 };

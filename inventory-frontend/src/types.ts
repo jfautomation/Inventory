@@ -6,37 +6,41 @@ export interface Term {
   price_percentage?: number | null;
 }
 
+
+
 export type Product = {
   id: number;
-  title: string;
-  product_listing_id?: number;
-  serial_number?: string;
+
+  // Associated Product Listing
+  product_listing_id: number;
+  product_listing_title: string;
+
+  // Historical listing snapshot
+  historical_listing_details?: any | null;
+
+  // Individual Serialized Product information
+  serial_number: string;
   work_order?: string;
-  list_price?: number;
-  price_mode?: "automatic" | "manual";
-  image?: string;
-  image_id?: number | null;
-  notes?: string;
-  short_description?: string;
-  long_description?: string;
-  description?: string;
-  test_date?: string;
-  inventory_status?: "active" | "sold" | "archived";
-  test_status?: boolean;
-  quantity?: number;
-
-  brand?: Term[];
-  part?: Term[];
   shelf?: Term[];
-  condition?: Term[];
-  seo_title?: string;
-  meta_description?: string;
-  search_terms?: string;
-  inventory_category?: Term[];
 
-  additional_image_ids?: number[];
-  additional_image_urls?: string[];
+  // Inventory status
+  inventory_status: "active" | "sold" | "archived";
+
+  // Testing
+  test_status?: boolean;
+  test_date?: string;
+
+  // Sales
+  sold_date?: string | null;
+
+  // Notes
+  notes?: string;
+
+  // WordPress title
+  title?: string;
 };
+
+
 
 export type Part = {
   id: number;
@@ -66,6 +70,7 @@ export type ProductPayload = {
   serial_number: string;
   work_order?: string;
   notes?: string;
+  sold_date?: string | null;
   test_date?: string;
   test_status?: boolean;
   inventory_status?: "active" | "sold" | "archived";

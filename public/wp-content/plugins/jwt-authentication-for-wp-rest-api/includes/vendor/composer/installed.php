@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'tmeister/wp-api-jwt-auth',
-        'pretty_version' => '1.5.0',
-        'version' => '1.5.0.0',
-        'reference' => '5ce138359778c867cb522ab4b98397d352e11d5f',
+        'pretty_version' => '1.5.1',
+        'version' => '1.5.1.0',
+        'reference' => 'd43a514fd394b8daba45ff70ee2726a0a2f79831',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../../',
         'aliases' => array(),
@@ -11,9 +11,9 @@
     ),
     'versions' => array(
         'composer/installers' => array(
-            'pretty_version' => 'v1.12.0',
-            'version' => '1.12.0.0',
-            'reference' => 'd20a64ed3c94748397ff5973488761b22f6d3f19',
+            'pretty_version' => 'v2.3.0',
+            'version' => '2.3.0.0',
+            'reference' => '12fb2dfe5e16183de69e784a7b84046c43d97e8e',
             'type' => 'composer-plugin',
             'install_path' => __DIR__ . '/./installers',
             'aliases' => array(),
@@ -28,22 +28,10 @@
             'aliases' => array(),
             'dev_requirement' => false,
         ),
-        'roundcube/plugin-installer' => array(
-            'dev_requirement' => false,
-            'replaced' => array(
-                0 => '*',
-            ),
-        ),
-        'shama/baton' => array(
-            'dev_requirement' => false,
-            'replaced' => array(
-                0 => '*',
-            ),
-        ),
         'tmeister/wp-api-jwt-auth' => array(
-            'pretty_version' => '1.5.0',
-            'version' => '1.5.0.0',
-            'reference' => '5ce138359778c867cb522ab4b98397d352e11d5f',
+            'pretty_version' => '1.5.1',
+            'version' => '1.5.1.0',
+            'reference' => 'd43a514fd394b8daba45ff70ee2726a0a2f79831',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../../',
             'aliases' => array(),

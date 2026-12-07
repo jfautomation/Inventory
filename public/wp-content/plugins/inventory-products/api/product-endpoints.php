@@ -93,7 +93,7 @@ function inventory_get_product_listing_title($listing_id)
 /**
  * Synchronize one serialized Product title from its Product Listing.
  *
- * Serialized Products do not have independently editable titles.
+ * The title is inherited and is not returned as a Serialized Product field.
  */
 function inventory_sync_product_title_from_listing($product_id, $listing_id = 0)
 {
@@ -152,8 +152,6 @@ function inventory_sync_product_title_from_listing($product_id, $listing_id = 0)
 
 /**
  * Synchronize every serialized Product belonging to a Product Listing.
- *
- * This is called whenever a Product Listing title changes.
  */
 function inventory_sync_listing_product_titles($listing_id)
 {
@@ -224,7 +222,7 @@ add_action(
 
 /**
  * Assign the Part and Condition belonging to a Product Listing
- * to its serialized Product.
+ * to its Serialized Product.
  *
  * The Product Listing remains the authoritative relationship.
  */
@@ -288,6 +286,18 @@ function inventory_apply_product_listing_terms($product_id, $listing_id)
 // TRANSFORM
 //////////////////////////////////////////////////////////
 
+/**
+ * Return only the fields belonging to a Serialized Product.
+ */
+//////////////////////////////////////////////////////////
+// TRANSFORM SERIALIZED PRODUCT
+//////////////////////////////////////////////////////////
+
+//////////////////////////////////////////////////////////
+// TRANSFORM SERIALIZED PRODUCT
+//////////////////////////////////////////////////////////
+
+
 function inventory_transform_product($post)
 {
     $product_id = (int) $post->ID;
@@ -298,134 +308,71 @@ function inventory_transform_product($post)
         true
     );
 
-    // The Product Listing is the authoritative title source.
-    $listing_title = $listing_id
-        ? inventory_get_product_listing_title($listing_id)
-        : '';
+    // Historical snapshot takes priority after Listing deletion.
+    $historical_details = get_post_meta(
+        $product_id,
+        '_inventory_historical_listing_details',
+        true
+    );
 
-    $data = [
-        'id'                 => $product_id,
-        'title'              => $listing_title ?: get_the_title($product_id) ?: '',
-        'product_listing_id' => $listing_id,
-    ];
-
-    $fields = [
-        'serial_number',
-        'work_order',
-        'list_price',
-
-
-
-        
-        'price_mode',
-        'notes',
-        'short_description',
-        'long_description',
-        'seo_title',
-        'meta_description',
-        'search_terms',
-        'test_date',
-        'inventory_status',
-    ];
-
-    foreach ($fields as $field) {
-        $value = get_post_meta($product_id, $field, true);
-
-        if ($field === 'inventory_status') {
-            $data[$field] = $value ?: 'active';
-        } elseif ($field === 'list_price') {
-            $data[$field] = $value !== ''
-                ? (float) $value
-                : null;
-        } else {
-            $data[$field] = $value ?: '';
-        }
+    if (!is_array($historical_details)) {
+        $historical_details = [];
     }
 
-    $image_id = (int) get_post_meta(
-        $product_id,
-        'image_id',
-        true
-    );
+    $listing_title = $historical_details['listing_title'] ?? '';
 
-    $data['image_id'] = $image_id;
-    $data['image'] = $image_id
-        ? wp_get_attachment_url($image_id)
-        : '';
-
-    $additional_image_ids = get_post_meta(
-        $product_id,
-        'additional_image_ids',
-        true
-    );
-
-    if (!is_array($additional_image_ids)) {
-        $additional_image_ids = [];
+    // Fall back to the live Listing for normal records.
+    if (!$listing_title && $listing_id) {
+        $listing_title = inventory_get_product_listing_title($listing_id);
     }
 
-    $additional_image_ids = array_values(
-        array_filter(
-            array_map('intval', $additional_image_ids)
-        )
-    );
+    // Final fallback for older records.
+    if (!$listing_title) {
+        $listing_title = get_the_title($product_id) ?: '';
+    }
 
-    $data['additional_image_ids'] = $additional_image_ids;
+    $serial_number = get_post_meta($product_id, 'serial_number', true);
+    $work_order = get_post_meta($product_id, 'work_order', true);
+    $inventory_status = get_post_meta($product_id, 'inventory_status', true);
+    $test_status = get_post_meta($product_id, 'test_status', true);
+    $test_date = get_post_meta($product_id, 'test_date', true);
+    $sold_date = get_post_meta($product_id, 'sold_date', true);
+    $notes = get_post_meta($product_id, 'notes', true);
 
-    $data['additional_image_urls'] = array_values(
-        array_filter(
-            array_map(
-                'wp_get_attachment_url',
-                $additional_image_ids
-            )
-        )
-    );
-
-    $data['description'] = $data['notes'];
-
-    $status = $data['inventory_status'] ?? 'active';
-
-    $data['quantity'] = ($status === 'active') ? 1 : 0;
-
-    $data['test_status'] = (bool) get_post_meta(
+    $shelf_terms = wp_get_object_terms(
         $product_id,
-        'test_status',
-        true
-    );
-
-    $taxonomies = [
-        'inventory_category',
-        'brand',
-        'part',
         'shelf',
-        'condition',
-    ];
+        ['fields' => 'all']
+    );
 
-    foreach ($taxonomies as $taxonomy) {
-        $terms = wp_get_post_terms(
-            $product_id,
-            $taxonomy
-        );
+    $shelf = [];
 
-        if (is_wp_error($terms)) {
-            $data[$taxonomy] = [];
-            continue;
-        }
-
-        $data[$taxonomy] = array_map(function ($term) {
-            return [
-                'id'   => $term->term_id,
-                'name' => html_entity_decode(
-                    $term->name,
-                    ENT_QUOTES | ENT_HTML5,
-                    'UTF-8'
-                ),
+    if (!is_wp_error($shelf_terms)) {
+        foreach ($shelf_terms as $term) {
+            $shelf[] = [
+                'id'   => (int) $term->term_id,
+                'name' => $term->name,
                 'slug' => $term->slug,
             ];
-        }, $terms);
+        }
     }
 
-    return $data;
+    return [
+        'id'                       => $product_id,
+        'product_listing_id'       => $listing_id,
+        'product_listing_title'    => $listing_title,
+        'historical_listing_details' => $historical_details,
+        'serial_number'            => $serial_number,
+        'work_order'               => $work_order,
+        'shelf'                    => $shelf,
+        'inventory_status'         => $inventory_status ?: 'active',
+        'test_status'              => (bool) $test_status,
+        'test_date'                => $test_date ?: null,
+        'sold_date'                => $sold_date ?: null,
+        'notes'                    => $notes,
+    ];
 }
+
 
 //////////////////////////////////////////////////////////
 // REST OUTPUT FILTER
@@ -433,10 +380,8 @@ function inventory_transform_product($post)
 
 add_filter('rest_prepare_product', function ($response, $post, $request) {
 
-    $response->data = array_merge(
-        $response->data,
-        inventory_transform_product($post)
-    );
+    // Replace the default REST response entirely.
+    $response->data = inventory_transform_product($post);
 
     return $response;
 
@@ -466,7 +411,7 @@ add_filter('rest_pre_insert_product', function ($prepared_post, $request) {
     /**
      * PRODUCT LISTING VALIDATION
      *
-     * A new serialized Product must have a Product Listing.
+     * A new Serialized Product must have a Product Listing.
      * An existing Product may retain its current listing
      * when the relationship is not being changed.
      */
@@ -485,7 +430,7 @@ add_filter('rest_pre_insert_product', function ($prepared_post, $request) {
 
         return new WP_Error(
             'missing_product_listing',
-            'Select a Product Listing before creating a serialized Product.',
+            'Select a Product Listing before creating a Serialized Product.',
             ['status' => 400]
         );
 
@@ -527,6 +472,39 @@ add_filter('rest_pre_insert_product', function ($prepared_post, $request) {
             'Serial number already exists.',
             ['status' => 400]
         );
+    }
+
+    /**
+     * SOLD DATE FORMAT VALIDATION
+     *
+     * Accept only valid dates in YYYY-MM-DD format.
+     * Reject non-string values to prevent PHP type errors.
+     */
+
+    $sold_date = $request->get_param('sold_date');
+
+    if ($sold_date !== null && $sold_date !== '') {
+
+        if (!is_string($sold_date)) {
+            return new WP_Error(
+                'invalid_sold_date',
+                'Sold Date must be a valid date in YYYY-MM-DD format.',
+                ['status' => 400]
+            );
+        }
+
+        $date = DateTime::createFromFormat('!Y-m-d', $sold_date);
+
+        if (
+            !$date ||
+            $date->format('Y-m-d') !== $sold_date
+        ) {
+            return new WP_Error(
+                'invalid_sold_date',
+                'Sold Date must be a valid date in YYYY-MM-DD format.',
+                ['status' => 400]
+            );
+        }
     }
 
     return $prepared_post;
@@ -592,7 +570,7 @@ add_action('rest_after_insert_product', function ($post, $request, $creating) {
             $listing_id
         );
 
-        // Always inherit the title from the selected listing.
+        // Keep the internal WordPress title synchronized.
         inventory_sync_product_title_from_listing(
             $product_id,
             $listing_id
@@ -600,37 +578,23 @@ add_action('rest_after_insert_product', function ($post, $request, $creating) {
     }
 
     /**
-     * META SAVE
+     * SERIALIZED PRODUCT META
      *
-     * Title is deliberately excluded.
-     * Serialized Product titles are inherited from Product Listings.
+     * Only save fields belonging to the individual unit.
      */
 
     $meta_fields = [
         'serial_number',
         'work_order',
         'notes',
-        'short_description',
-        'long_description',
-        'seo_title',
-        'meta_description',
-        'search_terms',
         'test_status',
         'test_date',
         'inventory_status',
-        'image_id',
-        'additional_image_ids',
-        'price_mode',
     ];
 
     foreach ($meta_fields as $field) {
 
         $value = $request->get_param($field);
-
-        if ($field === 'image_id' && $value === null) {
-            delete_post_meta($product_id, $field);
-            continue;
-        }
 
         if ($value !== null) {
             update_post_meta(
@@ -642,7 +606,31 @@ add_action('rest_after_insert_product', function ($post, $request, $creating) {
     }
 
     /**
-     * STATUS
+     * SHELF
+     *
+     * Shelf is a taxonomy relationship, not ordinary post meta.
+     */
+
+    $shelf_ids = $request->get_param('shelf');
+
+    if ($shelf_ids !== null && is_array($shelf_ids)) {
+
+        $shelf_ids = array_values(
+            array_filter(
+                array_map('absint', $shelf_ids)
+            )
+        );
+
+        wp_set_object_terms(
+            $product_id,
+            $shelf_ids,
+            'shelf',
+            false
+        );
+    }
+
+    /**
+     * INVENTORY STATUS AND SOLD DATE
      */
 
     $status = inventory_normalize_status(
@@ -659,171 +647,44 @@ add_action('rest_after_insert_product', function ($post, $request, $creating) {
         $status
     );
 
-    update_post_meta(
-        $product_id,
-        'quantity',
-        inventory_calculate_quantity($status)
-    );
+    if ($status === 'sold') {
 
-    /**
-     * PART → BRAND + CATEGORY
-     *
-     * Retain the existing Part-based logic for compatibility.
-     */
+        $requested_sold_date = $request->get_param('sold_date');
 
-    $part_ids = $request->get_param('part');
-
-    if (is_array($part_ids) && !empty($part_ids[0])) {
-
-        $part_id = (int) $part_ids[0];
-
-        $brand_id = inventory_get_brand_from_part($part_id);
-        $category_id = inventory_get_category_from_part($part_id);
-
-        if ($brand_id) {
-            wp_set_post_terms(
-                $product_id,
-                [$brand_id],
-                'brand',
-                false
-            );
-        }
-
-        if ($category_id) {
-            wp_set_post_terms(
-                $product_id,
-                [$category_id],
-                'inventory_category',
-                false
-            );
-        }
-    }
-
-    /**
-     * PRICING MODE
-     *
-     * Existing serialized Product pricing behavior is retained
-     * for compatibility during the transition to listing-based
-     * pricing.
-     */
-
-    $requested_price_mode = $request->get_param('price_mode');
-
-    $existing_price_mode = get_post_meta(
-        $product_id,
-        'price_mode',
-        true
-    );
-
-    if ($requested_price_mode !== null) {
-
-        $price_mode = inventory_normalize_price_mode(
-            $requested_price_mode
-        );
-
-    } elseif ($existing_price_mode !== '') {
-
-        $price_mode = inventory_normalize_price_mode(
-            $existing_price_mode
-        );
-
-    } else {
-
-        $price_mode = 'automatic';
-
-    }
-
-    update_post_meta(
-        $product_id,
-        'price_mode',
-        $price_mode
-    );
-
-    /**
-     * GET PRODUCT PART
-     */
-
-    $product_parts = wp_get_post_terms(
-        $product_id,
-        'part'
-    );
-
-    $product_part_id = 0;
-
-    if (
-        !empty($product_parts) &&
-        !is_wp_error($product_parts)
-    ) {
-        $product_part_id = (int) $product_parts[0]->term_id;
-    }
-
-    /**
-     * GET PRODUCT CONDITION
-     */
-
-    $product_conditions = wp_get_post_terms(
-        $product_id,
-        'condition'
-    );
-
-    $product_condition_id = 0;
-
-    if (
-        !empty($product_conditions) &&
-        !is_wp_error($product_conditions)
-    ) {
-        $product_condition_id = (int) $product_conditions[0]->term_id;
-    }
-
-    /**
-     * AUTOMATIC PRICING
-     */
-
-    if ($price_mode === 'automatic') {
-
-        $calculated_price = inventory_calculate_product_price(
-            $product_part_id,
-            $product_condition_id
-        );
-
-        if ($calculated_price !== null) {
+        if ($requested_sold_date !== null && $requested_sold_date !== '') {
 
             update_post_meta(
                 $product_id,
-                'list_price',
-                $calculated_price
+                'sold_date',
+                sanitize_text_field($requested_sold_date)
             );
 
         } else {
 
-            delete_post_meta(
+            $existing_sold_date = get_post_meta(
                 $product_id,
-                'list_price'
+                'sold_date',
+                true
             );
 
-        }
-    }
-
-    /**
-     * MANUAL PRICING
-     */
-
-    if ($price_mode === 'manual') {
-
-        $manual_price = $request->get_param('list_price');
-
-        if ($manual_price !== null) {
-
-            $manual_price = (float) $manual_price;
-
-            if ($manual_price >= 0) {
+            // Preserve an existing Sold Date.
+            // Otherwise, use today's date.
+            if (!$existing_sold_date) {
                 update_post_meta(
                     $product_id,
-                    'list_price',
-                    $manual_price
+                    'sold_date',
+                    current_time('Y-m-d')
                 );
             }
         }
+
+    } else {
+
+        // Sold Date only applies while the unit is Sold.
+        delete_post_meta(
+            $product_id,
+            'sold_date'
+        );
     }
 
 }, 10, 3);

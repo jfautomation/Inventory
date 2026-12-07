@@ -1,3 +1,4 @@
+
 import React from "react";
 import type { Part } from "../../../types";
 
@@ -11,22 +12,23 @@ interface ListingFormProps {
     setListingConditionId: React.Dispatch<
         React.SetStateAction<number | "">
     >;
+
     renderConditionSelector: (
         value: number | "",
-        setter: React.Dispatch<React.SetStateAction<number | "">>
+        onChange: (value: number | "") => void
     ) => React.ReactNode;
 
     listingPriceMode: "automatic" | "manual";
     setListingPriceMode: React.Dispatch<
         React.SetStateAction<"automatic" | "manual">
     >;
+
     listingPrice: string;
     setListingPrice: (value: string) => void;
+
     renderListingPricing: (
         priceMode: "automatic" | "manual",
-        setPriceMode: (
-            value: "automatic" | "manual"
-        ) => void,
+        setPriceMode: (value: "automatic" | "manual") => void,
         price: string,
         setPrice: (value: string) => void
     ) => React.ReactNode;
@@ -77,7 +79,7 @@ export default function ListingForm({
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     {renderConditionSelector(
                         listingConditionId,
-                        setListingConditionId
+                        (value) => setListingConditionId(value)
                     )}
 
                     {renderListingPricing(
@@ -91,3 +93,4 @@ export default function ListingForm({
         </>
     );
 }
+

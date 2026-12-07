@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { useModal } from "../../context/ModalContext";
 import { useInventory } from "../../context/InventoryContext";
-import { TaxonomyService } from "../../services/taxonomyService";
+import { PartService } from "../../services/partService";
 
 import PageContainer from "../UI/PageContainer";
 import PageHeader from "../UI/PageHeader";
@@ -14,9 +14,10 @@ import InventoryFilters from "../ProductsPage/Inventory/InventoryFilters";
 import { partColumns } from "./partColumns";
 import PartPreviewCard from "./PartPreviewCard";
 
+import { exportMasterWorkbook } from "../../services/masterWorkbookService";
+
 import type { Part } from "../../types";
 import { filterParts } from "./filterParts";
-import { exportPartsCSV } from "../../utils/exportPartsCSV";
 
 import { Plus, Download, Package } from "lucide-react";
 
@@ -29,7 +30,11 @@ const PartsPage = () => {
     categories,
     fetchParts,
     series,
+    productListings,
+    products,
   } = useInventory();
+
+  const [isImportExportOpen, setIsImportExportOpen] = useState(false);
 
   // Filter state
   const [search, setSearch] = useState("");
@@ -42,24 +47,47 @@ const PartsPage = () => {
     setBrand("");
   };
 
+  // Export complete Master Workbook
+  const handleExportMasterWorkbook = async () => {
+    try {
+      await exportMasterWorkbook(parts, productListings, products);
+      setIsImportExportOpen(false);
+    } catch (error) {
+      console.error("Master workbook export failed:", error);
+      alert("Unable to export the master workbook.");
+    }
+  };
+
   // Delete part
   const handleDeletePart = async (part: Part) => {
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${part.name}"?\n\nThis action cannot be undone.`
+      `Are you sure you want to delete "${part.name}"?\n\n` +
+      `The following records will be affected:\n\n` +
+      `• The Part will be deleted.\n` +
+      `• All associated Product Listings will be deleted.\n` +
+      `• Associated Active Serialized Products will be deleted.\n` +
+      `• Sold Serialized Products will be preserved, including their historical Listing and sales information.\n\n` +
+      `This action cannot be undone.`
     );
 
     if (!confirmed) return;
 
     try {
-      await TaxonomyService.deletePart(part.id);
+      await PartService.delete(part.id);
       await fetchParts();
-    } catch (err) {
-      console.error("Delete failed:", err);
-      alert("Failed to delete part.");
+    } catch (err: any) {
+      console.error("Delete Part failed:", err);
+
+      const message =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Failed to delete Part.";
+
+      alert(message);
     }
   };
 
-  // Filter parts
+  // Filter parts for display only
   const filteredParts = filterParts(
     parts,
     brands,
@@ -74,7 +102,6 @@ const PartsPage = () => {
 
   return (
     <PageContainer>
-      {/* PAGE HEADER */}
       <PageHeader
         title="Parts"
         actions={
@@ -87,19 +114,74 @@ const PartsPage = () => {
               Add Part
             </Button>
 
-            <Button
-              icon={<Download size={18} />}
-              label="Export Parts"
-              variant="grey"
-              onClick={() => exportPartsCSV(filteredParts)}
-            >
-              Export
-            </Button>
+            <div style={{ position: "relative" }}>
+              <Button
+                icon={<Download size={18} />}
+                label="Import / Export"
+                variant="grey"
+                onClick={() =>
+                  setIsImportExportOpen((previous) => !previous)
+                }
+              >
+                Import / Export
+              </Button>
+
+              {isImportExportOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 8px)",
+                    right: 0,
+                    minWidth: "220px",
+                    padding: "8px",
+                    background: "#fff",
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "8px",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+                    zIndex: 100,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleExportMasterWorkbook}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      width: "100%",
+                      padding: "10px",
+                      border: "none",
+                      borderRadius: "6px",
+                      background: "transparent",
+                      cursor: "pointer",
+                      textAlign: "left",
+                      fontSize: "14px",
+                    }}
+                  >
+                    <Download size={16} />
+                    Export Master Workbook
+                  </button>
+
+                  <div
+                    style={{
+                      padding: "10px",
+                      color: "#9ca3af",
+                      fontSize: "13px",
+                      borderTop: "1px solid #e5e7eb",
+                    }}
+                  >
+                    Import Master Workbook
+                    <div style={{ fontSize: "11px", marginTop: "3px" }}>
+                      Coming next
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </>
         }
       />
 
-      {/* PARTS TABLE */}
       <DataTable
         columns={partColumns(
           brands,

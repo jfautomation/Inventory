@@ -112,6 +112,22 @@ function inventory_bootstrap($request)
         'update_post_term_cache' => false,
     ]);
 
+    error_log('🔥 LISTING 245 DIAGNOSTIC IS RUNNING');
+
+    $debug_listing = get_post(245);
+
+error_log('LISTING 245 DEBUG: ' . print_r([
+    'post_exists' => (bool) $debug_listing,
+    'post_type' => $debug_listing ? $debug_listing->post_type : null,
+    'post_status' => $debug_listing ? $debug_listing->post_status : null,
+    'part_id' => get_post_meta(245, '_inventory_variant_part_id', true),
+    'condition_id' => get_post_meta(245, '_inventory_variant_condition_id', true),
+    'part_term' => get_term(
+        (int) get_post_meta(245, '_inventory_variant_part_id', true),
+        'part'
+    ),
+], true));
+
 
     foreach ($listing_query->posts as $listing) {
 
@@ -276,6 +292,54 @@ function inventory_bootstrap($request)
         'series'            => $taxonomy_data['series'] ?? [],
 
     ];
+
+    // TEMPORARY DEBUG: Product Listing 245
+
+$debug_listing = get_post(245);
+
+$debug_part_id = (int) get_post_meta(
+    245,
+    '_inventory_variant_part_id',
+    true
+);
+
+$debug_part_term = get_term($debug_part_id, 'part');
+
+$response['_debug_listing_245'] = [
+
+    'post_exists' => (bool) $debug_listing,
+
+    'post_type' => $debug_listing
+        ? $debug_listing->post_type
+        : null,
+
+    'post_status' => $debug_listing
+        ? $debug_listing->post_status
+        : null,
+
+    'in_listing_query' => in_array(
+        245,
+        wp_list_pluck($listing_query->posts, 'ID')
+    ),
+
+    'part_id' => $debug_part_id,
+
+    'part_term_exists' => (
+        $debug_part_term &&
+        !is_wp_error($debug_part_term)
+    ),
+
+    'part_term_error' => is_wp_error($debug_part_term)
+        ? $debug_part_term->get_error_message()
+        : null,
+
+    'condition_id' => get_post_meta(
+        245,
+        '_inventory_variant_condition_id',
+        true
+    ),
+
+];
 
 
     /*

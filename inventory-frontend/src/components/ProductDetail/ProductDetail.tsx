@@ -41,6 +41,8 @@ const ProductDetail = () => {
     inventory_status: "active" as "active" | "sold" | "archived",
     test_status: false,
     test_date: "",
+    sold_date: "",
+    notes: "",
   });
 
   const {
@@ -55,6 +57,7 @@ const ProductDetail = () => {
     fetchProducts,
   } = useInventory();
 
+  // FIND PRODUCT LISTING
   const listing = productListings.find(
     (item) => Number(item.id) === Number(id)
   );
@@ -74,6 +77,7 @@ const ProductDetail = () => {
     );
   }
 
+  // ASSOCIATED PART INFORMATION
   const part = parts.find(
     (item) => Number(item.id) === Number(listing.part_id)
   );
@@ -86,6 +90,7 @@ const ProductDetail = () => {
     (item) => Number(item.id) === Number(part?.category_id)
   );
 
+  // SERIALIZED PRODUCTS BELONGING TO THIS LISTING
   const listingProducts = products.filter(
     (product) =>
       Number(product.product_listing_id) === Number(listing.id)
@@ -153,9 +158,9 @@ const ProductDetail = () => {
       work_order: product.work_order || "",
       inventory_status: product.inventory_status || "active",
       test_status: product.test_status ?? false,
-      test_date: product.test_date
-        ? product.test_date.slice(0, 10)
-        : "",
+      test_date: product.test_date?.slice(0, 10) || "",
+      sold_date: product.sold_date?.slice(0, 10) || "",
+      notes: product.notes || "",
     });
   };
 
@@ -169,6 +174,8 @@ const ProductDetail = () => {
       inventory_status: "active",
       test_status: false,
       test_date: "",
+      sold_date: "",
+      notes: "",
     });
   };
 
@@ -176,6 +183,15 @@ const ProductDetail = () => {
   const handleSaveProduct = async (product: Product) => {
     if (!productDraft.serial_number.trim()) {
       alert("Serial Number is required.");
+      return;
+    }
+
+    if (
+      productDraft.inventory_status === "sold" &&
+      productDraft.sold_date &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(productDraft.sold_date)
+    ) {
+      alert("Please enter a valid Sold Date.");
       return;
     }
 
@@ -189,9 +205,12 @@ const ProductDetail = () => {
         inventory_status: productDraft.inventory_status,
         test_status: productDraft.test_status,
         test_date: productDraft.test_date,
-        notes: product.notes || "",
+        sold_date:
+          productDraft.inventory_status === "sold"
+            ? productDraft.sold_date || undefined
+            : undefined,
+        notes: productDraft.notes,
         shelf: product.shelf?.map((item) => item.id) || [],
-        image_id: product.image_id ?? null,
         status: "publish",
       };
 
@@ -237,6 +256,9 @@ const ProductDetail = () => {
     setProductDraft((current) => ({
       ...current,
       [field]: value,
+      ...(field === "inventory_status" && value !== "sold"
+        ? { sold_date: "" }
+        : {}),
     }));
   };
 
@@ -288,6 +310,8 @@ const ProductDetail = () => {
                       <th className="p-3">Inventory Status</th>
                       <th className="p-3">Test Status</th>
                       <th className="p-3">Test Date</th>
+                      <th className="p-3">Sold Date</th>
+                      <th className="p-3">Notes</th>
                       <th className="p-3">Actions</th>
                     </tr>
                   </thead>
@@ -404,6 +428,37 @@ const ProductDetail = () => {
                           </td>
 
                           <td className="p-3">
+                            {isEditing ? (
+                              <input
+                                type="date"
+                                value={productDraft.sold_date}
+                                disabled={productDraft.inventory_status !== "sold"}
+                                onChange={(e) =>
+                                  updateDraft("sold_date", e.target.value)
+                                }
+                                className="rounded border px-2 py-1 disabled:bg-gray-100"
+                              />
+                            ) : (
+                              product.sold_date || "-"
+                            )}
+                          </td>
+
+                          <td className="p-3">
+                            {isEditing ? (
+                              <textarea
+                                value={productDraft.notes}
+                                onChange={(e) =>
+                                  updateDraft("notes", e.target.value)
+                                }
+                                className="w-48 rounded border px-2 py-1"
+                                rows={2}
+                              />
+                            ) : (
+                              product.notes || "-"
+                            )}
+                          </td>
+
+                          <td className="p-3">
                             <div className="flex items-center gap-3 whitespace-nowrap">
                               {isEditing ? (
                                 <>
@@ -422,8 +477,9 @@ const ProductDetail = () => {
                                     type="button"
                                     title="Cancel editing"
                                     aria-label="Cancel editing"
+                                    disabled={isSaving}
                                     onClick={handleCancelEdit}
-                                    className="text-gray-500 hover:text-gray-700"
+                                    className="text-gray-500 hover:text-gray-700 disabled:opacity-50"
                                   >
                                     <X size={18} />
                                   </button>
@@ -447,7 +503,7 @@ const ProductDetail = () => {
                                 aria-label="Delete product"
                                 disabled={isDeleting || isSaving}
                                 onClick={() => handleDeleteProduct(product)}
-                                className="text-red-600 hover:text-red-800"
+                                className="text-red-600 hover:text-red-800 disabled:opacity-50"
                               >
                                 <Trash2 size={18} />
                               </button>
@@ -549,6 +605,35 @@ const ProductDetail = () => {
                               className="w-full rounded border px-3 py-2 text-sm"
                             />
                           </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs text-gray-500">
+                              Sold Date
+                            </label>
+                            <input
+                              type="date"
+                              value={productDraft.sold_date}
+                              disabled={productDraft.inventory_status !== "sold"}
+                              onChange={(e) =>
+                                updateDraft("sold_date", e.target.value)
+                              }
+                              className="w-full rounded border px-3 py-2 text-sm disabled:bg-gray-100"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="mb-1 block text-xs text-gray-500">
+                              Notes
+                            </label>
+                            <textarea
+                              value={productDraft.notes}
+                              onChange={(e) =>
+                                updateDraft("notes", e.target.value)
+                              }
+                              className="w-full rounded border px-3 py-2 text-sm"
+                              rows={3}
+                            />
+                          </div>
                         </div>
                       ) : (
                         <>
@@ -604,6 +689,20 @@ const ProductDetail = () => {
                               <p className="text-xs text-gray-500">Test Date</p>
                               <p className="font-medium">
                                 {product.test_date || "-"}
+                              </p>
+                            </div>
+
+                            <div>
+                              <p className="text-xs text-gray-500">Sold Date</p>
+                              <p className="font-medium">
+                                {product.sold_date || "-"}
+                              </p>
+                            </div>
+
+                            <div className="col-span-2">
+                              <p className="text-xs text-gray-500">Notes</p>
+                              <p className="break-words font-medium">
+                                {product.notes || "-"}
                               </p>
                             </div>
                           </div>

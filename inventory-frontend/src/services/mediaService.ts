@@ -1,18 +1,25 @@
+
 import { api } from "../api/client";
 
 export async function uploadImage(file: File): Promise<number> {
-    const formData = new FormData();
-    formData.append("file", file);
+    const fileName = file.name.replace(/["\r\n]/g, "_");
 
     const res = await api.post(
         "/wp/v2/media",
-        formData,
+        file,
         {
             headers: {
-                "Content-Type": "multipart/form-data",
+                "Content-Disposition": `attachment; filename="${fileName}"`,
+                "Content-Type": file.type || "application/octet-stream",
             },
         }
     );
 
-    return res.data.id;
+    const imageId = Number(res.data?.id);
+
+    if (!imageId) {
+        throw new Error(`WordPress did not return an image ID for ${file.name}`);
+    }
+
+    return imageId;
 }

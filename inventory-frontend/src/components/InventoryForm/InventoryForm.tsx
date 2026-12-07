@@ -75,6 +75,9 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
         productListings,
         fetchBootstrap,
     } = useInventory();
+    console.log("INVENTORY FORM ENTITY:", entity);
+    console.log("INVENTORY FORM ALL PARTS:", allParts);
+    console.log("INVENTORY FORM PART COUNT:", allParts.length);
 
     const isProduct = entity === "product";
     const isPart = entity === "part";
@@ -105,14 +108,22 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
 
     const [inventoryStatus, setInventoryStatus] =
         useState<"active" | "sold" | "archived">("active");
+    const handleInventoryStatusChange = (
+        value: "active" | "sold" | "archived"
+    ) => {
+        setInventoryStatus(value);
+
+        if (value !== "sold") {
+            setSoldDate("");
+        }
+    };
+    const [soldDate, setSoldDate] = useState("");
 
     const [selectedShelf, setSelectedShelf] = useState<Term | null>(null);
     const [testStatus, setTestStatus] = useState<boolean | null>(null);
     const [testDate, setTestDate] = useState("");
     const [notes, setNotes] = useState("");
 
-    const [productImageFile, setProductImageFile] = useState<File | null>(null);
-    const [productImageRemoved, setProductImageRemoved] = useState(false);
 
     // ============================================================
     // PART SELECTION
@@ -228,6 +239,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
         setSerialNumber(editingProduct.serial_number || "");
         setWorkOrder(editingProduct.work_order || "");
         setInventoryStatus(editingProduct.inventory_status || "active");
+        setSoldDate(editingProduct.sold_date || "");
         setNotes(editingProduct.notes || "");
 
         setTestStatus(
@@ -238,9 +250,6 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
 
         setTestDate(editingProduct.test_date || "");
         setSelectedShelf(editingProduct.shelf?.[0] || null);
-
-        setProductImageFile(null);
-        setProductImageRemoved(false);
 
         if (editingProduct.product_listing_id) {
             setSelectedListingId(Number(editingProduct.product_listing_id));
@@ -258,27 +267,6 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
         if (listing) {
             setSelectedListingId(listing.id);
             setSelectedPartId(listing.part_id);
-            return;
-        }
-
-        // Fallback for older Product records.
-        if (!editingProduct.product_listing_id) {
-            const partId = editingProduct.part?.[0]?.id;
-
-            if (partId) {
-                setSelectedPartId(Number(partId));
-
-                const matchingListing = productListings.find(
-                    (item) =>
-                        Number(item.part_id) === Number(partId) &&
-                        Number(item.condition_id) ===
-                            Number(editingProduct.condition?.[0]?.id)
-                );
-
-                if (matchingListing) {
-                    setSelectedListingId(matchingListing.id);
-                }
-            }
         }
     }, [isProduct, editingProduct, productListings]);
 
@@ -440,13 +428,6 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
     // IMAGE HANDLERS
     // ============================================================
 
-    const handleProductImageChange = (
-        event: React.ChangeEvent<HTMLInputElement>
-    ) => {
-        setProductImageFile(event.target.files?.[0] || null);
-        setProductImageRemoved(false);
-        event.target.value = "";
-    };
 
     const handlePartImageChange = (
         event: React.ChangeEvent<HTMLInputElement>
@@ -469,7 +450,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
         ) {
             alert(
                 "Please complete the required Part fields:\n\n" +
-                    "Part Name\nPart Number\nBrand\nCategory"
+                "Part Name\nPart Number\nBrand\nCategory"
             );
             return;
         }
@@ -516,8 +497,8 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             alert(
                 JSON.stringify(
                     error?.response?.data ||
-                        error?.message ||
-                        "Failed to create Part."
+                    error?.message ||
+                    "Failed to create Part."
                 )
             );
         } finally {
@@ -584,8 +565,8 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             alert(
                 JSON.stringify(
                     error?.response?.data ||
-                        error?.message ||
-                        "Failed to create Product Listing."
+                    error?.message ||
+                    "Failed to create Product Listing."
                 )
             );
         } finally {
@@ -632,6 +613,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
     // SUBMIT — SERIALIZED PRODUCT
     // ============================================================
 
+
     const handleProductSubmit = async () => {
         if (!selectedListing || !serialNumber.trim()) {
             throw new Error(
@@ -639,11 +621,13 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             );
         }
 
-        const imageId = productImageFile
-            ? await uploadImage(productImageFile)
-            : productImageRemoved
-                ? null
-                : editingProduct?.image_id;
+        if (isProductEditing && !editingProduct) {
+            throw new Error("The Product being edited could not be found.");
+        }
+
+        if (inventoryStatus === "sold" && !soldDate) {
+            throw new Error("A Sold Date is required when marking a Product as Sold.");
+        }
 
         const payload: ProductPayload = {
             product_listing_id: selectedListing.id,
@@ -651,29 +635,18 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             status: "publish",
             inventory_status: inventoryStatus,
 
-            ...(workOrder.trim()
-                ? { work_order: workOrder.trim() }
-                : {}),
+            work_order: workOrder.trim(),
+            notes: notes.trim(),
 
-            ...(notes.trim()
-                ? { notes: notes.trim() }
-                : {}),
+            shelf: selectedShelf ? [selectedShelf.id] : [],
 
-            ...(selectedShelf
-                ? { shelf: [selectedShelf.id] }
-                : {}),
+            test_status: testStatus ?? false,
+            test_date: testDate || "",
 
-            ...(testStatus !== null
-                ? { test_status: testStatus }
-                : {}),
-
-            ...(testDate.trim()
-                ? { test_date: testDate }
-                : {}),
-
-            ...(imageId !== undefined
-                ? { image_id: imageId }
-                : {}),
+            sold_date:
+                inventoryStatus === "sold"
+                    ? soldDate
+                    : undefined,
         };
 
         const response = isProductEditing
@@ -687,57 +660,78 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
         } else {
             onCreated?.(normalized);
         }
+
+        // Refresh shared inventory data after saving.
+        await fetchBootstrap();
     };
+
 
     // ============================================================
     // SUBMIT — MASTER PART
     // ============================================================
 
     const handlePartSubmit = async () => {
-        if (
-            !selectedBrand ||
-            !selectedCategory ||
-            !partName.trim() ||
-            !partNumber.trim()
-        ) {
-            throw new Error("Please complete the required Part fields.");
+        if (!selectedBrand || !selectedCategory) {
+            throw new Error("Please select a Brand and Category.");
         }
 
-        const imageId = partImageFile
-            ? await uploadImage(partImageFile)
-            : partImageRemoved
-                ? null
-                : editingPart?.image_id ?? null;
+        if (!partName.trim() || !partNumber.trim()) {
+            throw new Error("Part Name and Part Number are required.");
+        }
 
-        const newAdditionalImageIds =
-            additionalImageFiles.length > 0
-                ? await Promise.all(additionalImageFiles.map(uploadImage))
-                : [];
+        if (isPartEditing && !editingPart) {
+            throw new Error("The Part being edited could not be found.");
+        }
+
+        // Upload the primary image if a new one was selected.
+        let imageId: number | null = editingPart?.image_id ?? null;
+
+        if (partImageRemoved) {
+            imageId = null;
+        } else if (partImageFile) {
+            imageId = await uploadImage(partImageFile);
+        }
+
+        // Upload any newly added additional images.
+        const uploadedAdditionalImageIds = await Promise.all(
+            additionalImageFiles.map(file => uploadImage(file))
+        );
 
         const payload: CreatePartPayload = {
             name: partName.trim(),
             part_number: partNumber.trim(),
-            brand_id: selectedBrand.id,
-            category_id: selectedCategory.id,
-            series_id: selectedSeries?.id ?? null,
+            brand_id: Number(selectedBrand.id),
+            category_id: Number(selectedCategory.id),
+
+            series_id: selectedSeries
+                ? Number(selectedSeries.id)
+                : null,
+
             base_price: partBasePrice.trim()
                 ? Number(partBasePrice)
                 : null,
+
             short_description: shortDescription.trim(),
             long_description: longDescription.trim(),
+
             seo_title: seoTitle.trim(),
             meta_description: metaDescription.trim(),
             search_terms: searchTerms.trim(),
+
             image_id: imageId,
+
             additional_image_ids: [
                 ...existingAdditionalImageIds,
-                ...newAdditionalImageIds,
+                ...uploadedAdditionalImageIds,
             ],
         };
 
         const response = isPartEditing
             ? await TaxonomyService.updatePart(editingPart!.id, payload)
             : await TaxonomyService.createPart(payload);
+
+        // Refresh shared inventory data.
+        await fetchBootstrap();
 
         if (isPartEditing) {
             onUpdated?.(response);
@@ -747,7 +741,6 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
 
         clearEditing?.();
     };
-
     // ============================================================
     // SUBMIT — PRODUCT LISTING
     // ============================================================
@@ -783,6 +776,8 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             ? await ProductListingService.update(editingListing!.id, payload)
             : await ProductListingService.create(payload);
 
+        await fetchBootstrap();
+
         if (isListingEditing) {
             onUpdated?.(response);
         } else {
@@ -800,7 +795,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
         if (missingFields.length > 0) {
             alert(
                 "Please complete the following required fields:\n\n" +
-                    missingFields.join("\n")
+                missingFields.join("\n")
             );
             return;
         }
@@ -822,8 +817,8 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             alert(
                 JSON.stringify(
                     error?.response?.data ||
-                        error?.message ||
-                        "Failed to save."
+                    error?.message ||
+                    "Failed to save."
                 )
             );
         } finally {
@@ -958,28 +953,26 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             <div className="mb-6">
                 <h2 className="text-2xl font-semibold text-gray-900">
                     {isEditing
-                        ? `Edit ${
-                              isProduct
-                                  ? "Product"
-                                  : isPart
-                                    ? "Part"
-                                    : "Product Listing"
-                          }`
-                        : `Add ${
-                              isProduct
-                                  ? "Product"
-                                  : isPart
-                                    ? "Part"
-                                    : "Product Listing"
-                          }`}
+                        ? `Edit ${isProduct
+                            ? "Product"
+                            : isPart
+                                ? "Part"
+                                : "Product Listing"
+                        }`
+                        : `Add ${isProduct
+                            ? "Product"
+                            : isPart
+                                ? "Part"
+                                : "Product Listing"
+                        }`}
                 </h2>
 
                 <p className="mt-1 text-sm text-gray-500">
                     {isProduct
                         ? "Add or update an individual serialized inventory unit."
                         : isPart
-                          ? "Create or update a master Part catalogue record."
-                          : "Create or update a Part and Condition listing."}
+                            ? "Create or update a master Part catalogue record."
+                            : "Create or update a Part and Condition listing."}
                 </p>
             </div>
 
@@ -988,6 +981,7 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
             ==================================================== */}
 
             {isProduct && (
+
                 <SerializedProductForm
                     selectedListingId={selectedListingId}
                     isProduct={isProduct}
@@ -1006,7 +1000,9 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
                     workOrder={workOrder}
                     setWorkOrder={setWorkOrder}
                     inventoryStatus={inventoryStatus}
-                    setInventoryStatus={setInventoryStatus}
+                    setInventoryStatus={handleInventoryStatusChange}
+                    soldDate={soldDate}
+                    setSoldDate={setSoldDate}
                     selectedShelf={selectedShelf}
                     setSelectedShelf={setSelectedShelf}
                     testStatus={testStatus}
@@ -1015,10 +1011,6 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
                     setTestDate={setTestDate}
                     notes={notes}
                     setNotes={setNotes}
-                    productImageFile={productImageFile}
-                    productImageRemoved={productImageRemoved}
-                    setProductImageFile={setProductImageFile}
-                    setProductImageRemoved={setProductImageRemoved}
                     showCreatePart={showCreatePart}
                     setShowCreatePart={setShowCreatePart}
                     creatingPart={creatingPart}
@@ -1053,8 +1045,8 @@ const InventoryForm: React.FC<InventoryFormProps> = ({
                     renderPartSelector={renderPartSelector}
                     renderConditionSelector={renderConditionSelector}
                     renderListingPricing={renderListingPricing}
-                    handleProductImageChange={handleProductImageChange}
                 />
+
             )}
 
             {/* ====================================================

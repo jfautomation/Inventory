@@ -128,6 +128,8 @@ export const InventoryProvider = ({
             setProducts(normalizedProducts);
             setProductListings(data?.product_listings ?? []);
             setParts(data?.parts ?? []);
+            console.log("BOOTSTRAP PARTS DATA:", data?.parts);
+            console.log("BOOTSTRAP PARTS COUNT:", data?.parts?.length);
 
             setBrands(data?.brands ?? []);
             setShelves(data?.shelves ?? []);

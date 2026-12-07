@@ -1,20 +1,31 @@
 
 import { useState } from "react";
+
 import { useModal } from "../../context/ModalContext";
 import { useInventory } from "../../context/InventoryContext";
-import { exportProductListingsCSV } from "../../utils/exportProductListingsCSV";
+
 import PageContainer from "../UI/PageContainer";
 import PageHeader from "../UI/PageHeader";
 import Button from "../UI/Button/Button";
+
 import InventoryFilters from "./Inventory/InventoryFilters";
 import ProductListingTable from "./ProductListingTable";
+
 import { filterProductListings } from "./Inventory/productListingFilters";
+import { exportMasterWorkbook } from "../../services/masterWorkbookService";
+
 import { Plus, Package, Download } from "lucide-react";
 
 const ProductsPage = () => {
   const { openProduct } = useModal();
 
-  const { productListings, parts } = useInventory();
+  const {
+    productListings,
+    parts,
+    products,
+  } = useInventory();
+
+  const [isImportExportOpen, setIsImportExportOpen] = useState(false);
 
   // Filter state
   const [search, setSearch] = useState("");
@@ -27,12 +38,23 @@ const ProductsPage = () => {
     setBrand("");
   };
 
+  // Export complete Master Workbook
+  const handleExportMasterWorkbook = async () => {
+    try {
+      await exportMasterWorkbook(parts, productListings, products);
+      setIsImportExportOpen(false);
+    } catch (error) {
+      console.error("Master workbook export failed:", error);
+      alert("Unable to export the master workbook.");
+    }
+  };
+
   // Only display listings that have stock
   const inStockListings = productListings.filter(
     (listing) => Number(listing.quantity ?? 0) > 0
   );
 
-  // Apply search and filters
+  // Apply search and filters (display only)
   const filteredListings = filterProductListings(
     inStockListings,
     parts,
@@ -45,29 +67,85 @@ const ProductsPage = () => {
 
   return (
     <PageContainer>
-   <PageHeader
-  title="Products"
-  actions={
-    <>
-      <Button
-        icon={<Plus size={18} />}
-        label="Add Product"
-        onClick={openProduct}
-      >
-        Add Product
-      </Button>
+      <PageHeader
+        title="Products"
+        actions={
+          <>
+            <Button
+              icon={<Plus size={18} />}
+              label="Add Product"
+              onClick={openProduct}
+            >
+              Add Product
+            </Button>
 
-      <Button
-        icon={<Download size={18} />}
-        label="Export Products"
-        variant="grey"
-        onClick={() => exportProductListingsCSV(filteredListings)}
-      >
-        Export
-      </Button>
-    </>
-  }
-/>
+            <div style={{ position: "relative" }}>
+              <Button
+                icon={<Download size={18} />}
+                label="Import / Export"
+                variant="grey"
+                onClick={() =>
+                  setIsImportExportOpen((previous) => !previous)
+                }
+              >
+                Import / Export
+              </Button>
+
+              {isImportExportOpen && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "calc(100% + 8px)",
+                    right: 0,
+                    minWidth: "220px",
+                    padding: "8px",
+                    background: "#fff",
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "8px",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+                    zIndex: 100,
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={handleExportMasterWorkbook}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      width: "100%",
+                      padding: "10px",
+                      border: "none",
+                      borderRadius: "6px",
+                      background: "transparent",
+                      cursor: "pointer",
+                      textAlign: "left",
+                      fontSize: "14px",
+                    }}
+                  >
+                    <Download size={16} />
+                    Export Master Workbook
+                  </button>
+
+                  <div
+                    style={{
+                      padding: "10px",
+                      color: "#9ca3af",
+                      fontSize: "13px",
+                      borderTop: "1px solid #e5e7eb",
+                    }}
+                  >
+                    Import Master Workbook
+                    <div style={{ fontSize: "11px", marginTop: "3px" }}>
+                      Coming next
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        }
+      />
 
       <ProductListingTable
         listings={filteredListings}
