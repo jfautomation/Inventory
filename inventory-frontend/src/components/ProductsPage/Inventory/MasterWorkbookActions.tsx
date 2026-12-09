@@ -1,8 +1,9 @@
 
 import { useRef, useState } from "react";
-import { Download, Upload, FileSpreadsheet, X } from "lucide-react";
+import { Download, Upload, ImagePlus, X } from "lucide-react";
 
 import Button from "../../UI/Button/Button";
+import BulkImageManager from "./BulkImageManager";
 
 import { exportMasterWorkbook } from "../../../services/masterWorkbookService";
 import {
@@ -39,6 +40,9 @@ const MasterWorkbookActions = ({
   } = useInventory();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [isBulkImageManagerOpen, setIsBulkImageManagerOpen] =
+    useState(false);
+
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<PartsImportPreview | null>(null);
 
@@ -142,7 +146,6 @@ const MasterWorkbookActions = ({
       setImportResults(results);
 
       await fetchParts();
-
     } catch (error: any) {
       console.error("Parts import failed:", error);
 
@@ -172,7 +175,7 @@ const MasterWorkbookActions = ({
       {/* DROPDOWN */}
 
       {isOpen && (
-        <div className="absolute right-0 top-[calc(100%+8px)] z-50 min-w-[240px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
+        <div className="absolute right-0 top-[calc(100%+8px)] z-50 min-w-[250px] rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
 
           <button
             type="button"
@@ -192,6 +195,20 @@ const MasterWorkbookActions = ({
             Import Parts from Workbook
           </button>
 
+          <div className="my-2 border-t border-gray-200" />
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              setIsBulkImageManagerOpen(true);
+            }}
+            className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm hover:bg-gray-100"
+          >
+            <ImagePlus size={16} />
+            Bulk Image Manager
+          </button>
+
         </div>
       )}
 
@@ -204,6 +221,14 @@ const MasterWorkbookActions = ({
         className="hidden"
         onChange={handleFileSelected}
       />
+
+      {/* BULK IMAGE MANAGER */}
+
+      {isBulkImageManagerOpen && (
+        <BulkImageManager
+          onClose={() => setIsBulkImageManagerOpen(false)}
+        />
+      )}
 
       {/* READING INDICATOR */}
 

@@ -26,16 +26,17 @@ const ProductTable = ({
   tableHeaderIcon,
   toolbar,
 }: ProductTableProps) => {
-  const { parts, categories } = useInventory();
+  const {
+    parts,
+    productListings,
+    categories,
+    conditions,
+    brands,
+  } = useInventory();
 
   return (
     <DataTable
-      columns={productColumns(
-        parts,
-        categories,
-        onEdit,
-        onDelete
-      )}
+      columns={productColumns(onEdit, onDelete)}
       data={products}
       getRowKey={(product) => product.id}
       toolbar={toolbar}
@@ -44,8 +45,11 @@ const ProductTable = ({
       renderMobileCard={(product) => (
         <ProductPreviewCard
           product={product}
+          listings={productListings}
           parts={parts}
           categories={categories}
+          conditions={conditions}
+          brands={brands}
           onEdit={onEdit}
           onDelete={onDelete}
         />

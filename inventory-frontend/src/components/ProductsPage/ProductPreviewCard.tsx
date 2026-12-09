@@ -3,140 +3,196 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Pencil, Trash2, Image as ImageIcon } from "lucide-react";
 
-import type { Product, Part } from "../../types";
-import type { Term } from "../../types";
+import type {
+    Product,
+    ProductListing,
+    Part,
+    Term,
+} from "../../types";
+
 import ConditionPill from "../UI/ConditionPill";
 
 type ProductPreviewCardProps = {
     product: Product;
+    listings: ProductListing[];
     parts: Part[];
     categories: Term[];
+    conditions: Term[];
+    brands: Term[];
     onEdit: (product: Product) => void;
     onDelete: (product: Product) => void;
 };
 
-const createSlug = (value: string | number | null | undefined) =>
-    String(value ?? "")
+const slug = (value: string): string =>
+    value
         .toLowerCase()
         .trim()
         .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "product";
+        .replace(/^-+|-+$/g, "");
 
-export default function ProductPreviewCard({
+const ProductPreviewCard = ({
     product,
+    listings,
     parts,
     categories,
+    conditions,
+    brands,
     onEdit,
     onDelete,
-}: ProductPreviewCardProps) {
+}: ProductPreviewCardProps) => {
     const [imageFailed, setImageFailed] = useState(false);
 
-    const part = product.part?.[0];
-
-    const fullPart = part
-        ? parts.find((item) => Number(item.id) === Number(part.id))
-        : undefined;
-
-    const category = categories.find(
-        (item) => Number(item.id) === Number(fullPart?.category_id)
+    // Find the associated Product Listing
+    const listing = listings.find(
+        (item) => item.id === product.product_listing_id
     );
 
-    const imageAvailable = Boolean(product.image) && !imageFailed;
+    // Find the master Part
+    const part = listing
+        ? parts.find((item) => item.id === listing.part_id)
+        : undefined;
+
+    // Find associated taxonomy terms
+    const category = part
+        ? categories.find((item) => item.id === part.category_id)
+        : undefined;
+
+    const brand = part
+        ? brands.find((item) => item.id === part.brand_id)
+        : undefined;
+
+    const condition = listing
+        ? conditions.find((item) => item.id === listing.condition_id)
+        : undefined;
+
+    // Image belongs to the master Part
+    const imageUrl = part?.image_url;
+    const imageAvailable = Boolean(imageUrl) && !imageFailed;
+
+    const listingTitle =
+        listing?.title ||
+        product.product_listing_title ||
+        product.title ||
+        "Untitled Product";
+
+    const productUrl = `/product-listings/${product.product_listing_id
+        }/${slug(listingTitle)}`;
 
     return (
-        <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-white p-2.5 transition hover:border-gray-300 hover:bg-gray-50">
-
-            {/* Product image */}
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-md border border-gray-200 bg-gray-50">
+        <div className="product-preview-card">
+            {/* IMAGE */}
+            <div className="product-preview-card__image">
                 {imageAvailable ? (
                     <img
-                        src={product.image}
-                        alt={product.title}
+                        src={imageUrl ?? undefined}
+                        alt={part?.name || listingTitle}
                         onError={() => setImageFailed(true)}
-                        className="h-full w-full object-contain p-1"
                     />
                 ) : (
-                    <ImageIcon size={22} className="text-gray-300" />
+                    <div className="product-preview-card__image-placeholder">
+                        <ImageIcon size={32} />
+                    </div>
                 )}
             </div>
 
-            {/* Product information */}
-            <div className="min-w-0 flex-1">
+            {/* CONTENT */}
+            <div className="product-preview-card__content">
+                {/* TITLE */}
+                <h3 className="product-preview-card__title">
+                    <Link to={productUrl}>
+                        {listingTitle}
+                    </Link>
+                </h3>
 
-                <Link
-                    to={`/products/${product.id}/${createSlug(
-                        product.title || `product-${product.id}`
-                    )}`}
-                    onClick={(e) => e.stopPropagation()}
-                    title={product.title}
-                    className="block truncate text-sm font-semibold text-gray-900 hover:text-[#3F76ED] hover:underline"
-                >
-                    {product.title || "-"}
-                </Link>
+                {/* PART NUMBER */}
+                {part?.part_number && (
+                    <div className="product-preview-card__part-number">
+                        Part #: {part.part_number}
+                    </div>
+                )}
 
-                <div className="mt-0.5 truncate text-xs text-gray-500">
-                    {fullPart?.part_number || fullPart?.name || "No part number"}
-                </div>
-
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                    {product.condition?.[0]?.name && (
-                        <ConditionPill condition={product.condition[0].name} />
-                    )}
-
-                    {product.brand?.[0]?.name && (
-                        <span className="text-xs text-gray-500">
-                            {product.brand[0].name}
-                        </span>
+                {/* BRAND AND CATEGORY */}
+                <div className="product-preview-card__meta">
+                    {brand?.name && (
+                        <span>{brand.name}</span>
                     )}
 
                     {category?.name && (
-                        <span className="text-xs text-gray-400">
-                            · {category.name}
-                        </span>
+                        <span>{category.name}</span>
                     )}
                 </div>
-            </div>
 
-            {/* Price and actions */}
-            <div className="flex shrink-0 items-center gap-2">
+                {/* CONDITION */}
+                {condition?.name && (
+                    <div className="product-preview-card__condition">
+                        <ConditionPill condition={condition.name} />
+                    </div>
+                )}
 
-                <div className="text-right">
-                    <div className="whitespace-nowrap text-sm font-semibold text-gray-900">
-                        {product.list_price != null
-                            ? `$${Number(product.list_price).toLocaleString()}`
-                            : "-"}
+                {/* SERIALIZED PRODUCT DETAILS */}
+                <div className="product-preview-card__details">
+                    <div>
+                        <strong>Serial Number:</strong>{" "}
+                        {product.serial_number || "-"}
                     </div>
 
-                    {product.quantity != null && (
-                        <div className="text-xs text-gray-500">
-                            Qty: {product.quantity}
-                        </div>
+                    <div>
+                        <strong>Work Order:</strong>{" "}
+                        {product.work_order || "-"}
+                    </div>
+
+                    <div>
+                        <strong>Shelf:</strong>{" "}
+                        {product.shelf?.map((item) => item.name).join(", ") || "-"}
+                    </div>
+
+                    <div>
+                        <strong>Status:</strong>{" "}
+                        {product.inventory_status || "-"}
+                    </div>
+
+                    <div>
+                        <strong>Tested:</strong>{" "}
+                        {product.test_status ? "Yes" : "No"}
+                    </div>
+                </div>
+
+                {/* LISTING PRICE AND QUANTITY */}
+                <div className="product-preview-card__pricing">
+                    <strong>
+                        {listing?.list_price != null
+                            ? `$${Number(listing.list_price).toLocaleString()}`
+                            : "-"}
+                    </strong>
+
+                    {listing?.quantity != null && (
+                        <span>Qty: {listing.quantity}</span>
                     )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                {/* ACTIONS */}
+                <div className="product-preview-card__actions">
                     <button
                         type="button"
                         onClick={() => onEdit(product)}
-                        title="Edit product"
-                        aria-label={`Edit ${product.title}`}
-                        className="rounded-md p-1.5 text-gray-500 transition hover:bg-blue-50 hover:text-blue-600"
+                        aria-label="Edit product"
                     >
-                        <Pencil size={15} />
+                        <Pencil size={16} />
+                        Edit
                     </button>
 
                     <button
                         type="button"
                         onClick={() => onDelete(product)}
-                        title="Delete product"
-                        aria-label={`Delete ${product.title}`}
-                        className="rounded-md p-1.5 text-gray-500 transition hover:bg-red-50 hover:text-red-600"
+                        aria-label="Delete product"
                     >
-                        <Trash2 size={15} />
+                        <Trash2 size={16} />
+                        Delete
                     </button>
                 </div>
-
             </div>
         </div>
     );
-}
+};
+
+export default ProductPreviewCard;
